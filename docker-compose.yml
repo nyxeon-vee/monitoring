@@ -1,0 +1,65 @@
+x-common: &common
+  restart: unless-stopped
+  logging:
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  prometheus:
+    <<: *common
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    <<: *common
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set it in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports: ["127.0.0.1:3000:3000"]
+
+  alertmanager:
+    <<: *common
+    image: prom/alertmanager:v0.28.1
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - ./secrets:/run/secrets:ro
+    ports: ["127.0.0.1:9093:9093"]
+
+  node-exporter:
+    <<: *common
+    image: prom/node-exporter:v1.9.1
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes: ["/:/host:ro,rslave"]
+
+  cadvisor:
+    <<: *common
+    image: ghcr.io/google/cadvisor:0.61.1
+    privileged: true
+    devices: ["/dev/kmsg"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+
+  blackbox:
+    <<: *common
+    image: prom/blackbox-exporter:v0.27.0
+    volumes: ["./blackbox:/etc/blackbox_exporter:ro"]
+
+volumes:
+  prometheus_data:
+  grafana_data:
